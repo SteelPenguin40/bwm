@@ -3,7 +3,7 @@
 A dynamic tiling window manager for X11 in the style of [dwm](https://dwm.suckless.org/), written in
 [Blood](https://github.com/anomalyco/blood). It speaks the X11 protocol itself: no Xlib, no XCB, only libc.
 
-**Early version.** It passes its tests on a virtual display. It has not had long daily use yet.
+**Early version.** It passes its tests on a virtual display and runs on a real two-monitor desktop.
 
 The look is dwm's default with its blue swapped for red, and white text.
 
