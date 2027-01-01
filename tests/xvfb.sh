@@ -5,9 +5,12 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 shots=${1:-/tmp}
 Xvfb :99 -screen 0 1920x600x24 -ac -noreset >/dev/null 2>&1 & xs=$!
-trap 'kill $xs 2>/dev/null' EXIT
+trap 'kill $xs 2>/dev/null; rm -rf "$fake"' EXIT
 export DISPLAY=:99 TERMINAL="xterm -fa monospace"
 unset XAUTHORITY
+# A stand-in, so the test shows autostart works without touching the real input method.
+fake=$(mktemp -d); printf '#!/bin/sh\necho x >>"%s/started"\n' "$fake" >"$fake/fcitx5"; chmod +x "$fake/fcitx5"
+export PATH="$fake:$PATH"
 sleep 1
 xrandr --setmonitor L 960/250x600/150+0+0 screen; xrandr --setmonitor R 960/250x600/150+960+0 none
 ./bwm & wm=$!
@@ -54,6 +57,7 @@ ok "drag floats and moves it" "$(geo "$f" | cut -d, -f1)" 1010
 import -window root "$shots/bwm-two.png"
 xdotool mousemove $((960 + 18 + 5)) 8 click 1; sleep 0.4; ok "click on tag 2" "$(onscreen "$f")" no
 xdotool mousemove $((960 + 5)) 8 click 1; sleep 0.4; ok "click on tag 1" "$(onscreen "$f")" yes
+before=$(geo "$(active)"); key super+space; ok "Super+space is left for the input method" "$(geo "$(active)")" "$before"
 key super+comma; h=$(active); key super+shift+4
 g1=$(geo "$f"); key super+2; xdotool mousemove 1300 590; sleep 0.2; xdotool mousemove 300 300; sleep 0.3; key super+Return; sleep 0.8; e=$(active)
 ok "empty monitor is picked by the mouse" "$(geo "$e" | cut -d, -f1)" 0
@@ -61,6 +65,7 @@ key super+q; sleep 0.4; key super+1
 n=$(count); list=$(xprop -root _NET_CLIENT_LIST)
 key super+shift+r; sleep 1.2
 ok "restart keeps the process" "$(kill -0 $wm && echo yes)" yes
+ok "autostart runs once, not again on restart" "$(grep -c x "$fake/started")" 1
 ok "restart keeps every window" "$(count)" "$n"
 ok "restart keeps the order" "$(xprop -root _NET_CLIENT_LIST)" "$list"
 ok "restart keeps the floating place" "$(geo "$f")" "$g1"

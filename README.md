@@ -38,7 +38,7 @@ A mistake is reported with its line number and the old bwm is kept.
 | Super+i / o | more / fewer master windows |
 | Super+Shift+Return | make the focused window master |
 | Super+t / m, Super+Shift+f | tile, monocle, floating layout |
-| Super+Space, Super+Shift+Space | previous layout, float this window |
+| Super+Shift+t, Super+Shift+Space | previous layout, float this window |
 | Super+f, Super+b | fullscreen, toggle bar |
 | Super+1..9, Super+0 | view a tag, view all |
 | Super+Shift+1..9 | send the window to a tag |

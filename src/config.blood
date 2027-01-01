@@ -61,9 +61,11 @@ pub fn tags() -> Vec<str> {
 
 // ▓▒░  START WITH BWM  ░▒▓ ──────────────────────────────────────────────────────
 
-/// Commands to run once at login, for example "picom" or "dunst".
+/// Commands to run once at login. Put each on its own line, in quotes, with a comma after it.
 pub fn autostart() -> Vec<str> {
-    []
+    [
+        "fcitx5 -dr", // typing in Japanese and Chinese; Super+space switches
+    ]
 }
 
 
@@ -83,6 +85,9 @@ pub fn rules() -> Vec<Rule> {
 
 
 // ▓▒░  KEYS  ░▒▓ ────────────────────────────────────────────────────────────────
+//
+//   A key listed here never reaches your programs. Super+space is left out on purpose:
+//   fcitx5 uses it to switch languages.
 //
 //   on(  keys held down ,  key ,  what it does  )
 //
@@ -117,7 +122,7 @@ pub fn keys() -> Vec<Key> {
         on(MOD,         "t",      .SetLayout { layout: .Tile }),
         on(MOD,         "m",      .SetLayout { layout: .Monocle }),
         on(MOD | SHIFT, "f",      .SetLayout { layout: .Float }),
-        on(MOD,         "space",  .LastLayout),                 // back to the previous layout
+        on(MOD | SHIFT, "t",      .LastLayout),                 // back to the previous layout
         on(MOD,         "b",      .Bar),                        // show or hide the bar
 
         // ── tags ──
