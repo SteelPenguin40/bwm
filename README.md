@@ -20,8 +20,8 @@ The look is dwm's default with its blue swapped for red, and white text.
 
 Needs Blood 0.0.26 and Clang.
 
-    ./apply                  # check the settings and build
-    exec /path/to/bwm        # last line of ~/.xinitrc
+    make                     # check, test, build and install to ~/.config/bwm/bwm
+    exec ~/.config/bwm/bwm   # last line of ~/.xinitrc
 
 ## Make it yours
 

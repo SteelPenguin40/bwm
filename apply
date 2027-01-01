@@ -2,12 +2,19 @@
 # Copyright (C) 2026 Patrick Risher
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Checks config.blood and rebuilds bwm. The old bwm stays if anything is wrong.
+# Checks config.blood, rebuilds bwm and installs it to ~/.config/bwm/bwm.
+# The old installed bwm stays if anything is wrong.
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
+DEST="${XDG_CONFIG_HOME:-$HOME/.config}/bwm"
 PATH="$HOME/.local/share/blood/bin:$HOME/.blood/bin:$PATH"
 if blood check . && blood test . && blood build . --release --opt z -o bwm.new; then
-	mv bwm.new bwm
-	echo "Done. Press Super+Shift+R to load it."
+	if mv bwm.new bwm && mkdir -p "$DEST" && cp -f bwm "$DEST/bwm"; then
+		echo "Done. Installed to $DEST/bwm. Press Super+Shift+R to load it."
+		exit 0
+	fi
+	rm -f bwm.new
+	echo "Built, but could not install to $DEST/bwm."
+	exit 1
 else
 	rm -f bwm.new
 	echo "Not applied. Fix the line named above and run ./apply again."
