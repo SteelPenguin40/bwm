@@ -1,0 +1,101 @@
+/// Settings. Edit this file and rebuild, as with dwm's config.h.
+namespace bwm.config
+
+/// What a key does.
+@derive(Copy, Eq, Show)
+pub enum Action {
+    Run { command: u64 }
+    Focus { step: i64 }
+    Masters { step: i64 }
+    Ratio { step: i32 }
+    SetLayout { layout: bwm.layout.Layout }
+    View { tag: u32 }
+    ToggleView { tag: u32 }
+    Send { tag: u32 }
+    ToggleTag { tag: u32 }
+    Monitor { step: i64 }
+    SendMonitor { step: i64 }
+    LastView
+    LastLayout
+    Zoom
+    Float
+    Fullscreen
+    Bar
+    Close
+    Quit
+}
+
+@derive(Copy)
+pub struct Key { pub mods: u32, pub sym: u32, pub action: Action }
+
+/// Windows whose class is `class` open on `tags` (0: the current ones), floating or not.
+pub struct Rule { pub class: str, pub tags: u32, pub floating: bool }
+
+pub const BORDER: i32 = 2
+pub const GAP: i32 = 6
+pub const RATIO: i32 = 55
+pub const FONT: str = "fixed"
+
+pub const FOREGROUND: u32 = 0xEBDBB2
+pub const BACKGROUND: u32 = 0x242026
+pub const ACCENT: u32 = 0xC92535
+pub const QUIET: u32 = 0x514B55
+
+pub const SHIFT: u32 = 1
+pub const CONTROL: u32 = 4
+pub const ALT: u32 = 8
+pub const SUPER: u32 = 64
+/// The key held for every shortcut and for dragging windows.
+pub const MOD: u32 = 64
+
+pub const TAGS: u32 = 9
+
+/// Shell commands, numbered from 0 for `Run`.
+pub fn commands() -> Vec<str> {
+    ["exec $${TERMINAL:-xterm}", "exec rofi -show drun"]
+}
+
+pub fn rules() -> Vec<Rule> {
+    [
+        Rule { class: "Pavucontrol", tags: 0, floating: true },
+        Rule { class: "Arandr", tags: 0, floating: true },
+    ]
+}
+
+pub fn keys() -> Vec<Key> {
+    let k: Vec<Key> = [
+        Key { mods: MOD, sym: 0xff0d, action: .Run { command: 0 } }, // Return
+        Key { mods: MOD, sym: 0x64, action: .Run { command: 1 } }, // d
+        Key { mods: MOD, sym: 0x6a, action: .Focus { step: 1 } }, // j
+        Key { mods: MOD, sym: 0x6b, action: .Focus { step: -1 } }, // k
+        Key { mods: MOD, sym: 0x68, action: .Ratio { step: -5 } }, // h
+        Key { mods: MOD, sym: 0x6c, action: .Ratio { step: 5 } }, // l
+        Key { mods: MOD, sym: 0x69, action: .Masters { step: 1 } }, // i
+        Key { mods: MOD, sym: 0x6f, action: .Masters { step: -1 } }, // o
+        Key { mods: MOD | SHIFT, sym: 0xff0d, action: .Zoom },
+        Key { mods: MOD, sym: 0x71, action: .Close }, // q
+        Key { mods: MOD | SHIFT, sym: 0x65, action: .Quit }, // e
+        Key { mods: MOD, sym: 0x74, action: .SetLayout { layout: .Tile } }, // t
+        Key { mods: MOD, sym: 0x6d, action: .SetLayout { layout: .Monocle } }, // m
+        Key { mods: MOD | SHIFT, sym: 0x66, action: .SetLayout { layout: .Float } },
+        Key { mods: MOD, sym: 0x20, action: .LastLayout }, // space
+        Key { mods: MOD | SHIFT, sym: 0x20, action: .Float },
+        Key { mods: MOD, sym: 0x66, action: .Fullscreen }, // f
+        Key { mods: MOD, sym: 0x62, action: .Bar }, // b
+        Key { mods: MOD, sym: 0xff09, action: .LastView }, // Tab
+        Key { mods: MOD, sym: 0x30, action: .View { tag: 511 } }, // 0: every tag
+        Key { mods: MOD, sym: 0x2c, action: .Monitor { step: -1 } }, // comma
+        Key { mods: MOD, sym: 0x2e, action: .Monitor { step: 1 } }, // period
+        Key { mods: MOD | SHIFT, sym: 0x2c, action: .SendMonitor { step: -1 } },
+        Key { mods: MOD | SHIFT, sym: 0x2e, action: .SendMonitor { step: 1 } },
+    ]
+    for i in 0u32..TAGS {
+        let tag = 1u32 << i
+        let sym = 0x31 + i
+        k.push(Key { mods: MOD, sym, action: .View { tag } })
+        k.push(Key { mods: MOD | SHIFT, sym, action: .Send { tag } })
+        k.push(Key { mods: MOD | CONTROL, sym, action: .ToggleView { tag } })
+        k.push(Key { mods: MOD | CONTROL | SHIFT, sym, action: .ToggleTag { tag } })
+    }
+    k
+}

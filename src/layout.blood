@@ -1,0 +1,72 @@
+/// Where windows go. Pure functions, so they can be tested without a display.
+namespace bwm.layout
+
+@derive(Copy, Eq, Show)
+pub struct Rect { pub x: i32, pub y: i32, pub w: i32, pub h: i32 }
+
+@derive(Copy, Eq, Show)
+pub enum Layout { Tile, Monocle, Float }
+
+/// Splits `total` pixels into `n` parts that differ by at most one pixel. Part `i`: (offset, size).
+pub fn part(total: i32, n: i32, i: i32) -> (i32, i32) {
+    let from = total * i / n
+    let to = total * (i + 1) / n
+    (from, to - from)
+}
+
+/// dwm's tile layout: `nmaster` windows in the left column, `mfact` percent wide, the rest at right.
+/// Sizes include the border, and `gap` pixels surround every window.
+pub fn tile(area: Rect, n: u64, nmaster: u64, mfact: i32, gap: i32) -> Vec<Rect> {
+    let out: Vec<Rect> = []
+    let masters = std.num.min(nmaster, n)
+    let in_w = area.w - gap
+    let in_h = area.h - gap
+    let split = if masters == 0 { 0i32 } else if masters == n { in_w } else { in_w * mfact / 100 }
+    for i in 0..n {
+        let left = i < masters
+        let count = if left { masters } else { n - masters }
+        let row = if left { i } else { i - masters }
+        let (y, h) = part(in_h, count.to_i32(), row.to_i32())
+        let x = if left { 0i32 } else { split }
+        let w = if left { split } else { in_w - split }
+        out.push(Rect { x: area.x + gap + x, y: area.y + gap + y, w: w - gap, h: h - gap })
+    }
+    out
+}
+
+/// The rectangle that holds the point, or the first one.
+pub fn index_at(areas: Vec<Rect>, x: i32, y: i32) -> u64 {
+    for i in 0..areas.len() {
+        let a = areas[i]
+        if x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h { return i }
+    }
+    0
+}
+
+test "one window fills the area" {
+    let a = Rect { x: 10, y: 20, w: 800, h: 600 }
+    assert tile(a, 1, 1, 55, 0) == [a]
+}
+
+test "columns and rows cover the area" {
+    let a = Rect { x: 0, y: 0, w: 1001, h: 701 }
+    for n in 1u64..8u64 {
+        for m in 0u64..4u64 {
+            let sum: i64 = 0
+            for r in tile(a, n, m, 55, 0) { sum = sum + r.w.to_i64() * r.h.to_i64() }
+            assert sum == 701701
+        }
+    }
+}
+
+test "gaps" {
+    let r = tile(Rect { x: 0, y: 0, w: 1000, h: 500 }, 2, 1, 50, 10)
+    assert r[0] == Rect { x: 10, y: 10, w: 485, h: 480 }
+    assert r[1] == Rect { x: 505, y: 10, w: 485, h: 480 }
+}
+
+test "monitor under a point" {
+    let m: Vec<Rect> = [Rect { x: 0, y: 0, w: 100, h: 100 }, Rect { x: 100, y: 0, w: 100, h: 100 }]
+    assert index_at(m, 150, 5) == 1
+    assert index_at(m, 5, 5) == 0
+}

@@ -1,0 +1,6 @@
+Package {
+    name: "bwm"
+    version: "0.1.0"
+    entry: "bwm.main"
+    ffi: Ffi { symbols: ["socket", "connect", "read", "write"] }
+}

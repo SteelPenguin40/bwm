@@ -1,0 +1,65 @@
+#!/bin/bash
+# Runs bwm on a private virtual display and checks what real windows do. Shell, because it only
+# drives other programs. Needs Xvfb, xterm, xdotool, xwininfo, xprop, xrandr and ImageMagick.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+shots=${1:-/tmp}
+Xvfb :99 -screen 0 1920x600x24 -ac -noreset >/dev/null 2>&1 & xs=$!
+trap 'kill $xs 2>/dev/null' EXIT
+export DISPLAY=:99 TERMINAL="xterm -fa monospace"
+unset XAUTHORITY
+sleep 1
+xrandr --setmonitor L 960/250x600/150+0+0 screen; xrandr --setmonitor R 960/250x600/150+960+0 none
+./bwm & wm=$!
+sleep 1
+bad=0
+ok() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted '$3', got '$2'"; bad=1; fi; }
+key() { xdotool key --clearmodifiers "$1"; sleep 0.4; }
+geo() { [ -n "$1" ] && [ "$1" != 0x0 ] && timeout 3 xwininfo -id "$1" | awk '/Absolute upper-left X/{x=$4} /Absolute upper-left Y/{y=$4} /Width/{w=$2} /Height/{h=$2} END{print x","y","w"x"h}'; }
+active() { xprop -root _NET_ACTIVE_WINDOW | awk '{print $NF}'; }
+count() { xprop -root _NET_CLIENT_LIST | grep -o 0x | wc -l; }
+onscreen() { local x; x=$(geo "$1"); if [ -z "$x" ]; then echo missing; elif [ "${x%%,*}" -ge 0 ]; then echo yes; else echo no; fi; }
+
+xdotool mousemove 300 300
+ok "second manager refused" "$(./bwm 2>&1)" "bwm: another window manager is running"
+key super+Return; sleep 0.8; a=$(active)
+ok "terminal opens" "$(count)" 1
+key super+Return; sleep 0.8; b=$(active)
+key super+Return; sleep 0.8; c=$(active)
+ok "three windows" "$(count)" 3
+ok "windows differ" "$([ "$a" != "$b" ] && [ "$b" != "$c" ] && echo yes)" yes
+echo "     a=$(geo "$a") b=$(geo "$b") c=$(geo "$c")"
+import -window root "$shots/bwm-tile.png"
+before=$(geo "$c"); key super+l
+ok "ratio changes" "$([ "$before" != "$(geo "$c")" ] && echo yes)" yes
+key super+j; ok "focus moves" "$([ "$(active)" != "$c" ] && echo yes)" yes
+f=$(active); key super+shift+Return; ok "zoom makes it master" "$(geo "$f" | cut -d, -f1)" 6
+key super+2; ok "empty tag hides windows" "$(onscreen "$a")$(onscreen "$b")$(onscreen "$c")" nonono
+ok "nothing focused" "$(active)" 0x0
+key super+Tab; ok "last view brings them back" "$(onscreen "$a")$(onscreen "$b")$(onscreen "$c")" yesyesyes
+f=$(active); key super+shift+3; ok "send to tag 3 hides it" "$(onscreen "$f")" no
+key super+3; ok "and it is there" "$(onscreen "$f")" yes
+key super+1
+key super+m; ok "monocle fills" "$(geo "$(active)" | cut -d, -f1,3 | cut -dx -f1)" 0,960
+key super+t
+f=$(active); key super+f; sleep 0.3
+ok "fullscreen" "$(geo "$f")" 0,0,960x600
+key super+f
+f=$(active); key super+shift+period; sleep 0.3
+ok "send to right monitor" "$([ "$(geo "$f" | cut -d, -f1)" -ge 960 ] && echo yes)" yes
+key super+period; ok "focus follows monitor" "$(active)" "$f"
+xdotool mousemove 1300 300; sleep 0.2
+xdotool keydown super mousedown 1; sleep 0.2; xdotool mousemove 1350 340; sleep 0.2; xdotool mouseup 1 keyup super; sleep 0.3
+ok "drag floats and moves it" "$(geo "$f" | cut -d, -f1)" 1016
+import -window root "$shots/bwm-two.png"
+n=$(count); key super+q; sleep 0.5; ok "close" "$(count)" $((n - 1))
+xdotool mousemove 300 300
+xterm -fa monospace -geometry 40x10 -class Pavucontrol & sleep 1; ok "rule floats" "$(geo "$(active)" | cut -d, -f3 | cut -dx -f1 | awk '{print ($1<400)?"yes":"no"}')" yes
+for i in $(seq 12); do xterm -fa monospace & done; sleep 3; ok "burst of windows" "$(count)" $((n + 12))
+pkill -P $$ xterm; sleep 2; ok "burst closes, still alive" "$(kill -0 $wm && echo yes)" yes
+xsetroot -name "hello status" 2>/dev/null || xprop -root -f WM_NAME 8s -set WM_NAME "hello status"; sleep 0.3
+import -window root "$shots/bwm-end.png"
+key super+shift+e; sleep 0.5; kill -0 $wm 2>/dev/null; ok "quits" "$?" 1
+wait $wm; ok "clean exit" "$?" 0
+for w in $(xdotool search --class xterm 2>/dev/null); do ok "window back on screen" "$(onscreen "$w")" yes; done
+exit $bad
