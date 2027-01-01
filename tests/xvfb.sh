@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Patrick Risher
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
 # Runs bwm on a private virtual display and checks what real windows do. Shell, because it only
 # drives other programs. Needs Xvfb, xterm, xdotool, xwininfo, xprop, xrandr and ImageMagick.
 set -u

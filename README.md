@@ -70,4 +70,12 @@ A mistake is reported with its line number and the old bwm is kept.
 
 ## Licence
 
-MIT
+Copyright (C) 2026 Patrick Risher
+
+bwm is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the License, or (at your option)
+any later version. It comes with no warranty. See [LICENSE](LICENSE) for the full text.
+
+To use bwm in a closed-source product, ask me about a separate licence.
+
+Versions before this change were released under the MIT licence.

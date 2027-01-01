@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Patrick Risher
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //
 //      bwm  ●━━━━━━━━━ requests ━━━━━━━━▶  X server
 //           ◀━━━ replies, events, errors ━━●

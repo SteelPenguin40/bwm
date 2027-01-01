@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Patrick Risher
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
 # Checks config.blood and rebuilds bwm. The old bwm stays if anything is wrong.
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 PATH="$HOME/.local/share/blood/bin:$HOME/.blood/bin:$PATH"
