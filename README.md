@@ -7,6 +7,8 @@ A dynamic tiling window manager for X11 in the style of [dwm](https://dwm.suckle
 
 The look is dwm's default with its blue swapped for red, and white text.
 
+![bwm tiling three terminals that show its own source files](screenshot.png)
+
 ## Features
 
 - dwm's default behaviour: master and stack tiling, monocle and floating layouts, nine tags per monitor
