@@ -18,6 +18,7 @@ pub enum Action {
     Monitor { step: i64 }
     SendMonitor { step: i64 }
     ViewAll
+    SendAll
     LastView
     LastLayout
     Zoom
@@ -30,7 +31,13 @@ pub enum Action {
 }
 
 pub struct Key { pub mods: u32, pub sym: u32, pub action: Action, pub name: str = "" }
-pub struct Rule { pub class: str, pub tag: u32, pub floating: bool }
+pub struct Rule {
+    pub class: str = ""
+    pub title: str = ""
+    pub tag: u32 = 0
+    pub monitor: u64 = 0
+    pub floating: bool = false
+}
 
 pub const SHIFT: u32 = 1
 pub const CONTROL: u32 = 4

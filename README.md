@@ -9,11 +9,12 @@ The look is dwm's default with its blue swapped for red, and white text.
 
 ## Features
 
-- Master and stack tiling, monocle and floating layouts, with optional gaps
-- Nine tags per monitor, and several monitors through RandR
-- A bar with tags, layout, window title and status text (`xsetroot -name "text"`)
-- Focus follows the mouse. Super + left drag moves a window, Super + right drag resizes it
-- Fullscreen, dialogs, window rules and the basic EWMH hints
+- dwm's default behaviour: master and stack tiling, monocle and floating layouts, nine tags per monitor
+- Dragged windows snap to screen edges. A tiled window floats only after a firm pull
+- dwm's mouse clicks on the bar, and its marks for occupied tags, urgent and floating windows
+- Size hints, window rules, dialogs, fullscreen and several monitors through RandR
+- Restart in place: change the settings without closing your windows
+- Optional gaps, bar at the top or bottom, and status text with `xsetroot -name "text"`
 
 ## Build and run
 
@@ -41,11 +42,20 @@ A mistake is reported with its line number and the old bwm is kept.
 | Super+Shift+t, Super+Shift+Space | previous layout, float this window |
 | Super+f, Super+b | fullscreen, toggle bar |
 | Super+1..9, Super+0 | view a tag, view all |
-| Super+Shift+1..9 | send the window to a tag |
+| Super+Shift+1..9, Super+Shift+0 | send the window to a tag, or keep it on all |
 | Super+Tab | previous tag |
 | Super+comma / period | other monitor (with Shift: send the window) |
 | Super+q | close window |
 | Super+Shift+r, Super+Shift+e | load a rebuilt bwm, quit |
+
+## Mouse
+
+| Where | Action |
+|---|---|
+| Window | Super + left drag moves, right drag resizes, middle click floats or tiles |
+| Tag | left: view, right: view as well. With Super: send the window, or keep it there as well |
+| Layout sign | left: previous layout, right: monocle |
+| Title, status text | middle: make main window, open a terminal |
 
 ## Limits
 

@@ -33,6 +33,10 @@ struct Client {
     urgent: bool
     /// It asked for WM_TAKE_FOCUS. Some programs treat an unasked-for message as "close".
     takes_focus: bool
+    /// It asked never to be given the keyboard.
+    no_input: bool
+    fixed: bool
+    hints: bwm.layout.Hints
     title: str
 }
 
@@ -153,13 +157,43 @@ fn class_of(b: [u8]) -> str {
     lossy(b[at + 1..b.len()])
 }
 
-/// True when WM_NORMAL_HINTS asks for one fixed size.
-fn fixed_size(b: [u8]) -> bool {
-    if b.len() < 36 { return false }
+/// Reads WM_NORMAL_HINTS. As in dwm, a missing minimum or base size stands in for the other.
+fn hints_of(b: [u8]) -> bwm.layout.Hints {
+    let h = bwm.layout.Hints {}
+    if b.len() < 60 { return h }
     let flags = bwm.x11.u32_at(b, 0)
-    flags & 48 == 48 && bwm.x11.u32_at(b, 20) > 0
-        && bwm.x11.u32_at(b, 20) == bwm.x11.u32_at(b, 28)
-        && bwm.x11.u32_at(b, 24) == bwm.x11.u32_at(b, 32)
+    let has_min = flags & 16 != 0
+    let has_base = flags & 256 != 0 && b.len() >= 68
+    if has_min || has_base {
+        h.min_w = std.bytes.load_i32_le(b, if has_min { 20u64 } else { 60u64 })
+        h.min_h = std.bytes.load_i32_le(b, if has_min { 24u64 } else { 64u64 })
+        h.base_w = std.bytes.load_i32_le(b, if has_base { 60u64 } else { 20u64 })
+        h.base_h = std.bytes.load_i32_le(b, if has_base { 64u64 } else { 24u64 })
+    }
+    if flags & 32 != 0 {
+        h.max_w = std.bytes.load_i32_le(b, 28)
+        h.max_h = std.bytes.load_i32_le(b, 32)
+    }
+    if flags & 64 != 0 {
+        h.step_w = std.bytes.load_i32_le(b, 36)
+        h.step_h = std.bytes.load_i32_le(b, 40)
+    }
+    if flags & 128 != 0 {
+        h.thin_w = std.bytes.load_i32_le(b, 44)
+        h.thin_h = std.bytes.load_i32_le(b, 48)
+        h.wide_w = std.bytes.load_i32_le(b, 52)
+        h.wide_h = std.bytes.load_i32_le(b, 56)
+    }
+    // Ignore sizes no window can have; they would overflow later.
+    for v in [h.min_w, h.min_h, h.max_w, h.max_h, h.base_w, h.base_h, h.step_w, h.step_h] {
+        if v < 0 || v > 1000000 { return bwm.layout.Hints {} }
+    }
+    h
+}
+
+/// True when a window can have only one size.
+fn is_fixed(h: bwm.layout.Hints) -> bool {
+    h.max_w > 0 && h.max_h > 0 && h.max_w == h.min_w && h.max_h == h.min_h
 }
 
 /// Moves `at` by `step` in a ring of `n`.
@@ -214,6 +248,21 @@ fn Wm.label(mut wm: Wm, win: u32, x: i32, text: str, fore: u32, back: u32) -> i3
     w
 }
 
+/// The layout sign. Monocle shows how many windows are in the pile.
+fn Wm.symbol(wm: Wm, m: u64) -> str {
+    match wm.mons[m].layout {
+        .Tile => "[]=",
+        .Float => "><>",
+        .Monocle => {
+            let n: u64 = 0
+            for i in 0..wm.clients.len() {
+                if wm.clients[i].mon == m && wm.visible(i) { n = n + 1 }
+            }
+            if n > 0 { "[$n]" } else { "[M]" }
+        }
+    }
+}
+
 fn Wm.draw_bar(mut wm: Wm, m: u64) {
     if !wm.mons[m].show_bar { return }
     let bar = wm.mons[m].bar
@@ -260,12 +309,7 @@ fn Wm.draw_bar(mut wm: Wm, m: u64) {
         }
         x = x + w
     }
-    let symbol = match wm.mons[m].layout {
-        .Tile => "[]=",
-        .Monocle => "[M]",
-        .Float => "><>",
-    }
-    x = x + wm.label(bar, x, symbol, text, panel)
+    x = x + wm.label(bar, x, wm.symbol(m), text, panel)
     let status = if m == wm.mon { wm.status.clone() } else { "" }
     let status_w = if status.is_empty() { 0i32 } else {
         (plain(status, 250).len().to_i32() + 2) * wm.glyph
@@ -275,6 +319,13 @@ fn Wm.draw_bar(mut wm: Wm, m: u64) {
     let back = if lit { red } else { panel }
     let drawn = wm.label(bar, x, title, if lit { white } else { text }, back)
     wm.fill(bar, back, x + drawn, 0, width - x - drawn, wm.line)
+    if wm.find(wm.focused) is .Some(i) {
+        // The same square marks a floating window: solid when its size is fixed.
+        if wm.clients[i].mon == m && wm.clients[i].floating {
+            wm.fill(bar, if lit { white } else { text }, x + 1, 1, 5, 5)
+            if !wm.clients[i].fixed { wm.fill(bar, back, x + 2, 2, 3, 3) }
+        }
+    }
     if status_w > 0 { let _ = wm.label(bar, end, status, text, panel) }
 }
 
@@ -299,20 +350,25 @@ fn Wm.focus(mut wm: Wm, wanted: u32) {
             }
         }
     }
-    if wm.focused != target && wm.focused != 0 {
+    let changed = wm.focused != target
+    if changed && wm.focused != 0 {
         wm.c.attribute(wm.focused, 8, bwm.config.BORDER_OTHER)
+        wm.grab_buttons(wm.focused, false)
     }
     wm.focused = target
+    if changed && target != 0 { wm.grab_buttons(target, true) }
     if wm.find(target) is .Some(i) {
         wm.mon = wm.clients[i].mon
         wm.clients[i].urgent = false
         wm.recent.retain { w => w != target }
         wm.recent.push(target)
         wm.c.attribute(target, 8, bwm.config.BORDER_ACTIVE)
-        wm.c.begin(42, 1)
-        wm.c.u32(target)
-        wm.c.u32(0)
-        let _ = wm.c.end()
+        if !wm.clients[i].no_input {
+            wm.c.begin(42, 1)
+            wm.c.u32(target)
+            wm.c.u32(0)
+            let _ = wm.c.end()
+        }
         if wm.clients[i].takes_focus {
             wm.c.protocol(target, wm.atoms.protocols, wm.atoms.take_focus, wm.time)
         }
@@ -328,9 +384,44 @@ fn Wm.focus(mut wm: Wm, wanted: u32) {
 }
 
 fn Wm.place(mut wm: Wm, i: u64, r: bwm.layout.Rect, border: i32) {
-    wm.clients[i].area = r
-    let win = wm.clients[i].win
-    wm.c.move_resize(win, r.x, r.y, r.w - border * 2, r.h - border * 2, border)
+    let w = r.w - border * 2
+    let h = r.h - border * 2
+    let loose = wm.clients[i].floating || wm.mons[wm.clients[i].mon].layout == .Float
+    if !wm.clients[i].full && (bwm.config.SIZE_HINTS || loose) {
+        let (fit_w, fit_h) = bwm.layout.fit(wm.clients[i].hints, w, h)
+        w = fit_w
+        h = fit_h
+    }
+    wm.clients[i].area = bwm.layout.Rect { x: r.x, y: r.y, w: w + border * 2, h: h + border * 2 }
+    wm.c.move_resize(wm.clients[i].win, r.x, r.y, w, h, border)
+}
+
+/// Shortcuts with the mouse, and a click anywhere on a window that isn't focused yet.
+fn Wm.grab_buttons(mut wm: Wm, win: u32, focused: bool) {
+    wm.c.begin(29, 0) // release every old grab
+    wm.c.u32(win)
+    wm.c.u16(32768)
+    wm.c.u16(0)
+    let _ = wm.c.end()
+    if !focused { wm.grab_button(win, 0, 32768, 0) }
+    for button in [1u8, 2u8, 3u8] {
+        for lock in [0u32, 2u32, 16u32, 18u32] { wm.grab_button(win, button, bwm.config.MOD | lock, 1) }
+    }
+}
+
+/// `mode` 0 holds the click back until `Wm.click` passes it on to the program.
+fn Wm.grab_button(mut wm: Wm, win: u32, button: u8, mods: u32, mode: u8) {
+    wm.c.begin(28, 0)
+    wm.c.u32(win)
+    wm.c.u16(4)
+    wm.c.u8(mode)
+    wm.c.u8(1)
+    wm.c.u32(0)
+    wm.c.u32(0)
+    wm.c.u8(button)
+    wm.c.u8(0)
+    wm.c.u16(mods.to_i32())
+    let _ = wm.c.end()
 }
 
 /// Lays out monitor `m`. Windows on other tags are parked off screen, as dwm does.
@@ -342,7 +433,7 @@ fn Wm.arrange(mut wm: Wm, m: u64) needs { bwm.x11.Sock } fails { bwm.x11.Broken 
         if !wm.visible(i) {
             let a = wm.clients[i].area
             let win = wm.clients[i].win
-            wm.c.move_resize(win, 0 - a.w * 2 - 20000, a.y, a.w, a.h, 0)
+            wm.c.move_x(win, 0 - a.w * 2 - 4000)
         } else if wm.clients[i].full {
             let whole = wm.mons[m].area
             wm.place(i, whole, 0)
@@ -401,6 +492,14 @@ fn Wm.read_title(mut wm: Wm, win: u32) -> str needs { bwm.x11.Sock } fails { bwm
     lossy(wm.c.property(win, 39)?)
 }
 
+/// WM_HINTS: whether `win` refuses the keyboard, and whether it wants attention.
+fn Wm.read_wishes(mut wm: Wm, win: u32) -> (bool, bool) needs { bwm.x11.Sock } fails { bwm.x11.Broken } {
+    let b = wm.c.property(win, 35)?
+    if b.len() < 8 { return (false, false) }
+    let flags = bwm.x11.u32_at(b, 0)
+    (flags & 1 != 0 && bwm.x11.u32_at(b, 4) == 0, flags & 256 != 0)
+}
+
 fn Wm.publish(mut wm: Wm) {
     let wins: Vec<u32> = []
     for c in wm.clients { wins.push(c.win) }
@@ -423,7 +522,9 @@ fn Wm.manage(mut wm: Wm, win: u32, scanning: bool) needs { bwm.x11.Sock } fails 
 
     let m = wm.mon
     let tags = wm.mons[m].tags
-    let floating = fixed_size(wm.c.property(win, 40)?)
+    let hints = hints_of(wm.c.property(win, 40)?)
+    let fixed = is_fixed(hints)
+    let floating = fixed
     let kind = wm.c.property(win, wm.atoms.net_type)?
     if kind.len() >= 4 && bwm.x11.u32_at(kind, 0) == wm.atoms.net_dialog { floating = true }
     let owner = wm.c.property(win, 68)?
@@ -435,13 +536,17 @@ fn Wm.manage(mut wm: Wm, win: u32, scanning: bool) needs { bwm.x11.Sock } fails 
         }
     }
     let class = class_of(wm.c.property(win, 67)?)
+    let title = wm.read_title(win)?
     for rule in bwm.config.rules() {
-        if rule.class == class {
-            if rule.tag != 0 { tags = 1u32 << (rule.tag - 1) }
-            if rule.floating { floating = true }
+        if !rule.class.is_empty() && rule.class != class { continue }
+        if !rule.title.is_empty() && !title.contains(rule.title) { continue }
+        if rule.monitor > 0 && rule.monitor <= wm.mons.len() {
+            m = rule.monitor - 1
+            tags = wm.mons[m].tags
         }
+        if rule.tag != 0 { tags = 1u32 << (rule.tag - 1) }
+        if rule.floating { floating = true }
     }
-
     // After a restart, windows go back to the tag, monitor and place they had.
     let kept: Vec<u8> = if scanning { wm.c.property(win, wm.atoms.saved)? } else { [] }
     if kept.len() == 28 {
@@ -469,30 +574,17 @@ fn Wm.manage(mut wm: Wm, win: u32, scanning: bool) needs { bwm.x11.Sock } fails 
             w: std.bytes.load_i32_le(kept, 20), h: std.bytes.load_i32_le(kept, 24),
         }
     }
-    let title = wm.read_title(win)?
+    let (no_input, urgent) = wm.read_wishes(win)?
     let takes_focus = wm.supports(win, wm.atoms.take_focus)?
     let fresh = Client {
-        win, area: free, free, mon: m, tags, floating, full: false, urgent: false, takes_focus, title,
+        win, area: free, free, mon: m, tags, floating, full: false, urgent, takes_focus,
+        no_input, fixed, hints, title,
     }
     wm.clients.insert(0, move fresh) ?? ()
     wm.recent.push(win)
     // EnterWindow, StructureNotify and PropertyChange
     wm.c.attribute(win, 2048, 16 | 131072 | 4194304)
-    for button in [1u8, 3u8] {
-        for lock in [0u32, 2u32, 16u32, 18u32] {
-            wm.c.begin(28, 0)
-            wm.c.u32(win)
-            wm.c.u16(4)
-            wm.c.u8(1)
-            wm.c.u8(1)
-            wm.c.u32(0)
-            wm.c.u32(0)
-            wm.c.u8(button)
-            wm.c.u8(0)
-            wm.c.u16((bwm.config.MOD | lock).to_i32())
-            let _ = wm.c.end()
-        }
-    }
+    wm.grab_buttons(win, false)
     wm.c.simple(6, 0, win) // survive in the save set
     wm.c.set_property_u32s(win, wm.atoms.wm_state, wm.atoms.wm_state, [1u32, 0u32])
     wm.publish()
@@ -675,6 +767,10 @@ fn spawn(command: str) needs { std.sys.Process, std.sys.Stdio } {
     }
 }
 
+fn Wm.is_tiled(wm: Wm, win: u32) -> bool {
+    if wm.find(win) is .Some(i) { !wm.clients[i].floating } else { false }
+}
+
 /// Visible windows on the current monitor, in layout order.
 fn Wm.shown(wm: Wm) -> Vec<u32> {
     let out: Vec<u32> = []
@@ -699,6 +795,9 @@ fn Wm.act(mut wm: Wm, action: bwm.config.Action) needs { Io } fails { bwm.x11.Br
     match action {
         .Run { command } => spawn(command)
         .Focus { step } => {
+            if bwm.config.LOCK_FULLSCREEN && current is .Some(i) {
+                if wm.clients[i].full { return }
+            }
             let shown = wm.shown()
             if shown.is_empty() { return }
             let at = shown.index_of(wm.focused) ?? 0
@@ -734,6 +833,7 @@ fn Wm.act(mut wm: Wm, action: bwm.config.Action) needs { Io } fails { bwm.x11.Br
             wm.focus(0)
             wm.arrange(m)?
         }
+        .SendAll => wm.act(.Send { tag: all_tags() })?
         .ToggleTag { tag } => if current is .Some(i) {
             let tags = wm.clients[i].tags ^ tag
             if tags == 0 { return }
@@ -758,7 +858,10 @@ fn Wm.act(mut wm: Wm, action: bwm.config.Action) needs { Io } fails { bwm.x11.Br
         }
         .Zoom => if current is .Some(i) {
             // Swap with the master, or take the next window when already there.
+            if wm.clients[i].floating { return }
             let shown = wm.shown()
+            shown.retain { w => wm.is_tiled(w) }
+            if shown.is_empty() { return }
             let pick = if shown[0] == wm.focused && shown.len() > 1 { shown[1] } else { wm.focused }
             if wm.find(pick) is .Some(k) {
                 let c = try { wm.clients.remove(k)? } catch { std.NotFound { .. } => return }
@@ -802,17 +905,24 @@ fn Wm.drop_drag(mut wm: Wm) {
     wm.c.simple(27, 0, 0)
 }
 
+/// A click on a window: focus it, let the program have the click, then look for Super.
+fn Wm.click(mut wm: Wm, e: [u8]) needs { Io } fails { bwm.x11.Broken } {
+    let win = bwm.x11.u32_at(e, 12)
+    if wm.find(win) is .Some(i) {
+        if win != wm.focused {
+            wm.focus(win)
+            wm.restack(wm.clients[i].mon)?
+        }
+    }
+    wm.c.simple(35, 2, 0) // replay a click that was held back
+    if wm.find(win).is_none() || bwm.x11.u16_at(e, 28) & 77 != bwm.config.MOD { return }
+    if e[1] == 2u8 { wm.act(.Float)? } else { wm.start_drag(e)? }
+}
+
 fn Wm.start_drag(mut wm: Wm, e: [u8]) needs { bwm.x11.Sock } fails { bwm.x11.Broken } {
     let win = bwm.x11.u32_at(e, 12)
     let .Some(i) = wm.find(win) else { return }
-    wm.focus(win)
     if wm.clients[i].full { return }
-    let m = wm.clients[i].mon
-    if !wm.clients[i].floating {
-        wm.clients[i].free = wm.clients[i].area
-        wm.clients[i].floating = true
-    }
-    wm.arrange(m)?
     wm.c.begin(26, 0)
     wm.c.u32(wm.c.root)
     wm.c.u16(8 | 64) // ButtonRelease and PointerMotion
@@ -827,32 +937,48 @@ fn Wm.start_drag(mut wm: Wm, e: [u8]) needs { bwm.x11.Sock } fails { bwm.x11.Bro
     if !ok { return }
     wm.drag = .Some(Drag {
         win, resize: e[1] == 3u8, x: bwm.x11.i16_at(e, 20), y: bwm.x11.i16_at(e, 22),
-        from: wm.clients[i].free,
+        from: wm.clients[i].area,
     })
 }
 
-fn Wm.motion(mut wm: Wm, e: [u8]) {
+fn Wm.motion(mut wm: Wm, e: [u8]) needs { bwm.x11.Sock } fails { bwm.x11.Broken } {
     let .Some(d) = wm.drag else { return }
     let .Some(i) = wm.find(d.win) else { return }
-    let dx = bwm.x11.i16_at(e, 20) - d.x
-    let dy = bwm.x11.i16_at(e, 22) - d.y
+    let x = bwm.x11.i16_at(e, 20)
+    let y = bwm.x11.i16_at(e, 22)
+    let dx = x - d.x
+    let dy = y - d.y
+    let m = wm.clients[i].mon
+    if !wm.clients[i].floating && wm.mons[m].layout != .Float {
+        // A tiled window comes loose only after a firm pull.
+        let pull = std.num.max(bwm.config.SNAP, 1)
+        if dx < pull && dx > 0 - pull && dy < pull && dy > 0 - pull { return }
+        wm.clients[i].free = d.from
+        wm.clients[i].floating = true
+        wm.arrange(m)?
+    }
     let r = d.from
     if d.resize {
-        r.w = std.num.max(r.w + dx, 40)
-        r.h = std.num.max(r.h + dy, 40)
+        r.w = std.num.max(r.w + dx, 1)
+        r.h = std.num.max(r.h + dy, 1)
     } else {
         r.x = r.x + dx
         r.y = r.y + dy
+        r = bwm.layout.snap(r, wm.space(wm.monitor_at(x, y)), bwm.config.SNAP)
     }
     wm.clients[i].free = r
     wm.place(i, r, bwm.config.BORDER)
 }
 
-/// Selects the monitor under the pointer, so an empty one can be used too.
-fn Wm.pointer_monitor(mut wm: Wm, e: [u8]) {
+fn Wm.monitor_at(wm: Wm, x: i32, y: i32) -> u64 {
     let areas: Vec<bwm.layout.Rect> = []
     for m in wm.mons { areas.push(m.area) }
-    let to = bwm.layout.index_at(areas, bwm.x11.i16_at(e, 20), bwm.x11.i16_at(e, 22))
+    bwm.layout.index_at(areas, x, y)
+}
+
+/// Selects the monitor under the pointer, so an empty one can be used too.
+fn Wm.pointer_monitor(mut wm: Wm, e: [u8]) {
+    let to = wm.monitor_at(bwm.x11.i16_at(e, 20), bwm.x11.i16_at(e, 22))
     if to != wm.mon {
         wm.mon = to
         wm.focus(0)
@@ -863,10 +989,9 @@ fn Wm.end_drag(mut wm: Wm) needs { bwm.x11.Sock } fails { bwm.x11.Broken } {
     let .Some(d) = wm.drag else { return }
     wm.drop_drag()
     let .Some(i) = wm.find(d.win) else { return }
-    let r = wm.clients[i].free
-    let areas: Vec<bwm.layout.Rect> = []
-    for m in wm.mons { areas.push(m.area) }
-    let to = bwm.layout.index_at(areas, r.x + r.w / 2, r.y + r.h / 2)
+    if !wm.clients[i].floating && wm.mons[wm.clients[i].mon].layout != .Float { return }
+    let r = wm.clients[i].area
+    let to = wm.monitor_at(r.x + r.w / 2, r.y + r.h / 2)
     if to != wm.clients[i].mon {
         wm.clients[i].mon = to
         wm.clients[i].tags = wm.mons[to].tags
@@ -875,19 +1000,35 @@ fn Wm.end_drag(mut wm: Wm) needs { bwm.x11.Sock } fails { bwm.x11.Broken } {
     wm.refresh(d.win)?
 }
 
-fn Wm.bar_click(mut wm: Wm, m: u64, x: i32) needs { Io } fails { bwm.x11.Broken } {
-    wm.mon = m
+/// dwm's clicks on the bar: tags, layout sign, title and status text.
+fn Wm.bar_click(mut wm: Wm, m: u64, e: [u8]) needs { Io } fails { bwm.x11.Broken } {
+    let x = bwm.x11.i16_at(e, 24)
+    let button = e[1]
+    let held = bwm.x11.u16_at(e, 28) & 77 == bwm.config.MOD
+    if wm.mon != m {
+        wm.mon = m
+        wm.focus(0)
+    }
     let edge: i32 = 0
     let names = bwm.config.tags()
     for i in 0u32..names.len().to_u32() {
         edge = edge + (names[i.to_u64()].len().to_i32() + 2) * wm.glyph
-        if x < edge {
-            wm.view(1u32 << i)?
-            return wm.focus(0)
-        }
+        if x >= edge { continue }
+        let tag = 1u32 << i
+        if button == 1u8 { wm.act(if held { .Send { tag } } else { .View { tag } })? }
+        if button == 3u8 { wm.act(if held { .ToggleTag { tag } } else { .ToggleView { tag } })? }
+        return
     }
-    if x < edge + wm.glyph * 5 { wm.act(.LastLayout)? }
-    wm.focus(0)
+    edge = edge + (wm.symbol(m).len().to_i32() + 2) * wm.glyph
+    let status = (plain(wm.status, 250).len().to_i32() + 2) * wm.glyph
+    if x < edge {
+        if button == 1u8 { wm.act(.LastLayout)? }
+        if button == 3u8 { wm.act(.SetLayout { layout: .Monocle })? }
+    } else if button == 2u8 && x >= wm.mons[m].area.w - status {
+        spawn("$${TERMINAL:-xterm}")
+    } else if button == 2u8 {
+        wm.act(.Zoom)?
+    }
 }
 
 // ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
@@ -977,10 +1118,10 @@ fn Wm.handle(mut wm: Wm, e: [u8]) needs { Io } fails { bwm.x11.Broken } {
             for m in 0..wm.mons.len() {
                 if wm.mons[m].bar == win { on_bar = .Some(m) }
             }
-            if on_bar is .Some(m) { wm.bar_click(m, bwm.x11.i16_at(e, 24))? } else { wm.start_drag(e)? }
+            if on_bar is .Some(m) { wm.bar_click(m, e)? } else { wm.click(e)? }
         }
         5 => wm.end_drag()?
-        6 => if wm.drag.is_some() { wm.motion(e) } else if bwm.config.FOCUS_FOLLOWS_MOUSE && bwm.x11.u32_at(e, 16) == 0 {
+        6 => if wm.drag.is_some() { wm.motion(e)? } else if bwm.config.FOCUS_FOLLOWS_MOUSE && bwm.x11.u32_at(e, 16) == 0 {
             wm.pointer_monitor(e) // over the bare desktop
         }
         7 => {
@@ -1018,6 +1159,19 @@ fn Wm.handle(mut wm: Wm, e: [u8]) needs { Io } fails { bwm.x11.Broken } {
                         wm.clients[i].title = move title
                         if win == wm.focused { wm.draw_bar(wm.clients[i].mon) }
                     }
+                }
+            } else if atom == 35 {
+                let (no_input, urgent) = wm.read_wishes(win)?
+                if wm.find(win) is .Some(i) {
+                    wm.clients[i].no_input = no_input
+                    wm.clients[i].urgent = urgent && win != wm.focused
+                    wm.draw_bars()
+                }
+            } else if atom == 40 {
+                let hints = hints_of(wm.c.property(win, 40)?)
+                if wm.find(win) is .Some(i) {
+                    wm.clients[i].hints = hints
+                    wm.clients[i].fixed = is_fixed(hints)
                 }
             }
         }
@@ -1230,7 +1384,7 @@ pub fn main() -> u8 {
         let args = std.os.args()
         let again = args.len() == 1 && args[0] == "--restarted"
         if args.len() > 0 && !again {
-            std.sys.Stdio.write_out("bwm 0.2.0\n") ?? ()
+            std.sys.Stdio.write_out("bwm 0.3.0\n") ?? ()
             return if args[0] == "-v" { 0u8 } else { 2u8 }
         }
         let display = std.sys.Env.var("DISPLAY") ?? ""

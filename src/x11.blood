@@ -326,6 +326,16 @@ pub fn Conn.move_resize(mut c: Conn, win: u32, x: i32, y: i32, w: i32, h: i32, b
     let _ = c.end()
 }
 
+/// Moves `win` sideways without changing its size, so hiding a window never makes it redraw.
+pub fn Conn.move_x(mut c: Conn, win: u32, x: i32) {
+    c.begin(12, 0)
+    c.u32(win)
+    c.u16(1)
+    c.u16(0)
+    c.int(x)
+    let _ = c.end()
+}
+
 /// Puts `win` above its siblings.
 pub fn Conn.raise(mut c: Conn, win: u32) {
     c.begin(12, 0)

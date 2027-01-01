@@ -40,9 +40,15 @@ pub const FONT: str = "fixed"   // a core X font; the command xlsfonts lists the
 
 // ▓▒░  BEHAVIOUR  ░▒▓ ───────────────────────────────────────────────────────────
 
-pub const FOCUS_FOLLOWS_MOUSE: bool = true // false: use the keyboard, or Super+click
+pub const SNAP: i32 = 32                   // dragged windows stick to screen edges this close, in pixels; 0 is off
+pub const FOCUS_FOLLOWS_MOUSE: bool = true // false: click a window to use it
 pub const MASTER_WIDTH: i32 = 55           // width of the main column, in percent
 pub const MASTER_COUNT: u64 = 1            // windows in the main column
+
+/// true lets programs pick their exact size, so terminals can leave thin empty strips.
+/// false makes tiled windows fill all their space.
+pub const SIZE_HINTS: bool = true
+pub const LOCK_FULLSCREEN: bool = true     // Super+j and Super+k do nothing while a window is fullscreen
 
 /// The layout you start with:
 ///   .Tile      one main window, the others stacked beside it
@@ -73,15 +79,34 @@ pub fn autostart() -> Vec<str> {
 
 /// Special treatment for some programs.
 ///   class      run xprop, click the window, and use the SECOND name after WM_CLASS
-///   tag        open on this tag: 1 to 9, or 0 for the one you are on
+///   title      only windows with this text in their title
+///   tag        open on this tag, 1 to 9
+///   monitor    open on this monitor: 1 is the leftmost
 ///   floating   true keeps it out of the tiling
+/// Leave out the parts you don't need.
 pub fn rules() -> Vec<Rule> {
     [
-        Rule { class: "Pavucontrol", tag: 0, floating: true },
-        Rule { class: "Arandr",      tag: 0, floating: true },
-        // Rule { class: "firefox",  tag: 2, floating: false },
+        Rule { class: "Pavucontrol", floating: true },
+        Rule { class: "Arandr", floating: true },
+        // Rule { class: "firefox", tag: 2, monitor: 1 },
     ]
 }
+
+
+// ▓▒░  MOUSE  ░▒▓ ───────────────────────────────────────────────────────────────
+//
+//   These are dwm's defaults and are built in.
+//
+//     Super + left drag     move a window; it snaps to screen edges
+//     Super + right drag    resize it
+//     Super + middle click  float it, or tile it again
+//
+//     On the bar:
+//     tag            left: go there      right: show it as well
+//                    Super+left: send the window there      Super+right: keep it there as well
+//     layout sign    left: previous layout      right: one window at a time
+//     title          middle: make it the main window
+//     status text    middle: open a terminal
 
 
 // ▓▒░  KEYS  ░▒▓ ────────────────────────────────────────────────────────────────
@@ -133,6 +158,7 @@ pub fn keys() -> Vec<Key> {
         //     Super+Ctrl+Shift+1  keep the window on tag 1 as well
         on(MOD,         "Tab",    .LastView),                   // back to the previous tag
         on(MOD,         "0",      .ViewAll),                    // show every tag
+        on(MOD | SHIFT, "0",      .SendAll),                    // keep the window on every tag
 
         // ── monitors ──
         on(MOD,         ",",      .Monitor { step: -1 }),

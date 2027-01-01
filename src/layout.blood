@@ -45,6 +45,62 @@ pub fn tile(area: Rect, n: u64, nmaster: u64, mfact: i32, gap: i32) -> Vec<Rect>
     out
 }
 
+/// Pulls a dragged window onto an edge of `area` when it comes within `near` pixels, as dwm does.
+pub fn snap(r: Rect, area: Rect, near: i32) -> Rect {
+    let out = r
+    if close(r.x, area.x, near) { out.x = area.x }
+    else if close(r.x + r.w, area.x + area.w, near) { out.x = area.x + area.w - r.w }
+    if close(r.y, area.y, near) { out.y = area.y }
+    else if close(r.y + r.h, area.y + area.h, near) { out.y = area.y + area.h - r.h }
+    out
+}
+
+fn close(a: i32, b: i32, near: i32) -> bool { a - b < near && b - a < near }
+
+/// The sizes a program accepts, from WM_NORMAL_HINTS. Zero means no limit.
+@derive(Copy, Eq, Show)
+pub struct Hints {
+    pub min_w: i32 = 0
+    pub min_h: i32 = 0
+    pub max_w: i32 = 0
+    pub max_h: i32 = 0
+    pub base_w: i32 = 0
+    pub base_h: i32 = 0
+    /// Sizes grow in these steps: one character cell for many terminals.
+    pub step_w: i32 = 0
+    pub step_h: i32 = 0
+    /// Narrowest and widest shapes, as width and height.
+    pub thin_w: i32 = 0
+    pub thin_h: i32 = 0
+    pub wide_w: i32 = 0
+    pub wide_h: i32 = 0
+}
+
+/// The nearest size to `w` by `h` that the program accepts, by dwm's rules.
+pub fn fit(s: Hints, w: i32, h: i32) -> (i32, i32) {
+    let min_base = s.base_w == s.min_w && s.base_h == s.min_h
+    let cw = if min_base { w } else { w - s.base_w }
+    let ch = if min_base { h } else { h - s.base_h }
+    if cw > 0 && ch > 0 && s.thin_w > 0 && s.thin_h > 0 && s.wide_w > 0 && s.wide_h > 0 {
+        if s.wide_w.to_i64() * ch.to_i64() < cw.to_i64() * s.wide_h.to_i64() {
+            cw = (ch.to_i64() * s.wide_w.to_i64() / s.wide_h.to_i64()).to_i32()
+        } else if s.thin_h.to_i64() * cw.to_i64() < ch.to_i64() * s.thin_w.to_i64() {
+            ch = (cw.to_i64() * s.thin_h.to_i64() / s.thin_w.to_i64()).to_i32()
+        }
+    }
+    if min_base {
+        cw = cw - s.base_w
+        ch = ch - s.base_h
+    }
+    if s.step_w > 0 { cw = cw - cw % s.step_w }
+    if s.step_h > 0 { ch = ch - ch % s.step_h }
+    cw = std.num.max(std.num.max(cw + s.base_w, s.min_w), 1)
+    ch = std.num.max(std.num.max(ch + s.base_h, s.min_h), 1)
+    if s.max_w > 0 { cw = std.num.min(cw, s.max_w) }
+    if s.max_h > 0 { ch = std.num.min(ch, s.max_h) }
+    (cw, ch)
+}
+
 /// The rectangle that holds the point, or the first one.
 pub fn index_at(areas: Vec<Rect>, x: i32, y: i32) -> u64 {
     for i in 0..areas.len() {
@@ -83,4 +139,24 @@ test "monitor under a point" {
     let m: Vec<Rect> = [Rect { x: 0, y: 0, w: 100, h: 100 }, Rect { x: 100, y: 0, w: 100, h: 100 }]
     assert index_at(m, 150, 5) == 1
     assert index_at(m, 5, 5) == 0
+}
+
+test "snapping to edges" {
+    let area = Rect { x: 100, y: 20, w: 1000, h: 800 }
+    let r = Rect { x: 120, y: 300, w: 200, h: 100 }
+    assert snap(r, area, 32).x == 100
+    assert snap(Rect { x: 870, ..r }, area, 32).x == 900
+    assert snap(Rect { x: 500, ..r }, area, 32) == Rect { x: 500, ..r }
+    assert snap(Rect { y: 5, ..r }, area, 32).y == 20
+    assert snap(Rect { y: 735, ..r }, area, 32).y == 720
+    assert snap(r, area, 0) == r
+}
+
+test "size hints" {
+    assert fit(Hints {}, 300, 200) == (300, 200)
+    let cells = Hints { base_w: 4, base_h: 4, min_w: 14, min_h: 24, step_w: 10, step_h: 20 }
+    assert fit(cells, 307, 219) == (304, 204)
+    assert fit(cells, 1, 1) == (14, 24)
+    assert fit(Hints { max_w: 100, max_h: 50 }, 300, 200) == (100, 50)
+    assert fit(Hints { thin_w: 16, thin_h: 9, wide_w: 16, wide_h: 9 }, 1600, 1600) == (1600, 900)
 }
