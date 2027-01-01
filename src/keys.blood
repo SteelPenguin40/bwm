@@ -1,0 +1,98 @@
+// ▓▒░  THE WORDS USED IN config.blood  ░▒▓ ──────────────────────────────────────
+//
+//   You only need this file to add a new kind of action.
+namespace bwm.config
+
+/// What a key can do. `bwm.Wm.act` carries each one out.
+@derive(Eq, Show)
+pub enum Action {
+    Run { command: str }
+    Focus { step: i64 }
+    Masters { step: i64 }
+    Width { percent: i32 }
+    SetLayout { layout: bwm.layout.Layout }
+    View { tag: u32 }
+    ToggleView { tag: u32 }
+    Send { tag: u32 }
+    ToggleTag { tag: u32 }
+    Monitor { step: i64 }
+    SendMonitor { step: i64 }
+    ViewAll
+    LastView
+    LastLayout
+    Zoom
+    Float
+    Fullscreen
+    Bar
+    Close
+    Restart
+    Quit
+}
+
+pub struct Key { pub mods: u32, pub sym: u32, pub action: Action, pub name: str = "" }
+pub struct Rule { pub class: str, pub tag: u32, pub floating: bool }
+
+pub const SHIFT: u32 = 1
+pub const CONTROL: u32 = 4
+pub const ALT: u32 = 8
+pub const SUPER: u32 = 64
+
+/// One line of the key list.
+pub fn on(mods: u32, name: str, move action: Action) -> Key {
+    Key { mods, sym: keysym(name), action: move action, name: name.clone() }
+}
+
+/// X's number for a key name, or 0 for a name we don't know.
+pub fn keysym(name: str) -> u32 {
+    if name.len() == 1 { return name.byte(0).to_u32() }
+    let names = [
+        "space", "BackSpace", "Tab", "Return", "Escape", "Home", "Left", "Up", "Right", "Down",
+        "Page_Up", "Page_Down", "End", "Print", "Delete",
+        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+    ]
+    let codes = [
+        0x20u32, 0xff08, 0xff09, 0xff0d, 0xff1b, 0xff50, 0xff51, 0xff52, 0xff53, 0xff54,
+        0xff55, 0xff56, 0xff57, 0xff61, 0xffff,
+        0xffbe, 0xffbf, 0xffc0, 0xffc1, 0xffc2, 0xffc3, 0xffc4, 0xffc5, 0xffc6, 0xffc7, 0xffc8, 0xffc9,
+    ]
+    for i in 0u64..names.len() {
+        if names[i] == name { return codes[i] }
+    }
+    0
+}
+
+/// Your keys, and the digit keys for each tag.
+pub fn all_keys() -> Vec<Key> {
+    let all = keys()
+    for i in 0u32..tags().len().to_u32() {
+        let tag = 1u32 << i
+        let sym = 0x31 + i
+        all.push(Key { mods: MOD, sym, action: .View { tag } })
+        all.push(Key { mods: MOD | SHIFT, sym, action: .Send { tag } })
+        all.push(Key { mods: MOD | CONTROL, sym, action: .ToggleView { tag } })
+        all.push(Key { mods: MOD | CONTROL | SHIFT, sym, action: .ToggleTag { tag } })
+    }
+    all
+}
+
+test "every key name in the config is known" {
+    for key in keys() {
+        let misspelled = if key.sym == 0 { key.name.clone() } else { "" }
+        assert misspelled == ""
+    }
+    assert keysym("j") == 0x6a
+    assert keysym("F12") == 0xffc9
+    assert keysym("Retrun") == 0
+}
+
+test "no shortcut is used twice" {
+    let all = all_keys()
+    for i in 0..all.len() {
+        for j in i + 1..all.len() { assert all[i].mods != all[j].mods || all[i].sym != all[j].sym }
+    }
+}
+
+test "tag names fit the bar and the digit keys" {
+    assert tags().len() >= 1 && tags().len() <= 9
+    for rule in rules() { assert rule.tag.to_u64() <= tags().len() }
+}

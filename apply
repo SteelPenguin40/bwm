@@ -1,0 +1,12 @@
+#!/bin/sh
+# Checks config.blood and rebuilds bwm. The old bwm stays if anything is wrong.
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+PATH="$HOME/.local/share/blood/bin:$HOME/.blood/bin:$PATH"
+if blood check . && blood test . && blood build . --release --opt z -o bwm.new; then
+	mv bwm.new bwm
+	echo "Done. Press Super+Shift+R to load it."
+else
+	rm -f bwm.new
+	echo "Not applied. Fix the line named above and run ./apply again."
+	exit 1
+fi

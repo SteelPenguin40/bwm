@@ -1,3 +1,11 @@
+//
+//      tile                  monocle               float
+//      ┌────────┬─────┐      ┌──────────────┐      ┌──────┐
+//      │        │  2  │      │              │      │  1 ┌─┴─────┐
+//      │   1    ├─────┤      │      1       │      │    │   2   │
+//      │        │  3  │      │              │      └────┤       │
+//      └────────┴─────┘      └──────────────┘           └───────┘
+//
 /// Where windows go. Pure functions, so they can be tested without a display.
 namespace bwm.layout
 
@@ -7,6 +15,9 @@ pub struct Rect { pub x: i32, pub y: i32, pub w: i32, pub h: i32 }
 @derive(Copy, Eq, Show)
 pub enum Layout { Tile, Monocle, Float }
 
+// ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+// ░▒▓                                   CUTTING THE SCREEN                                  ▓▒░
+// ▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱
 /// Splits `total` pixels into `n` parts that differ by at most one pixel. Part `i`: (offset, size).
 pub fn part(total: i32, n: i32, i: i32) -> (i32, i32) {
     let from = total * i / n
@@ -43,6 +54,9 @@ pub fn index_at(areas: Vec<Rect>, x: i32, y: i32) -> u64 {
     0
 }
 
+// ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+// ░▒▓                                      BLOOD TESTS                                      ▓▒░
+// ▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱
 test "one window fills the area" {
     let a = Rect { x: 10, y: 20, w: 800, h: 600 }
     assert tile(a, 1, 1, 55, 0) == [a]

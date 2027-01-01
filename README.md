@@ -5,9 +5,11 @@ A dynamic tiling window manager for X11 in the style of [dwm](https://dwm.suckle
 
 **Early version.** It passes its tests on a virtual display. It has not had long daily use yet.
 
+The look is dwm's default with its blue swapped for red, and white text.
+
 ## Features
 
-- Master and stack tiling, monocle and floating layouts, with gaps
+- Master and stack tiling, monocle and floating layouts, with optional gaps
 - Nine tags per monitor, and several monitors through RandR
 - A bar with tags, layout, window title and status text (`xsetroot -name "text"`)
 - Focus follows the mouse. Super + left drag moves a window, Super + right drag resizes it
@@ -17,10 +19,14 @@ A dynamic tiling window manager for X11 in the style of [dwm](https://dwm.suckle
 
 Needs Blood 0.0.26 and Clang.
 
-    blood build . --release -o bwm
+    ./apply                  # check the settings and build
     exec /path/to/bwm        # last line of ~/.xinitrc
 
-Settings are in `src/config.blood`. Edit and rebuild.
+## Make it yours
+
+Everything is in one commented file, [`src/config.blood`](src/config.blood): colours, sizes, tags, keys,
+window rules and programs to start. Edit it, run `./apply`, press Super+Shift+R. Your windows stay open.
+A mistake is reported with its line number and the old bwm is kept.
 
 ## Keys
 
@@ -38,7 +44,8 @@ Settings are in `src/config.blood`. Edit and rebuild.
 | Super+Shift+1..9 | send the window to a tag |
 | Super+Tab | previous tag |
 | Super+comma / period | other monitor (with Shift: send the window) |
-| Super+q, Super+Shift+e | close window, quit |
+| Super+q | close window |
+| Super+Shift+r, Super+Shift+e | load a rebuilt bwm, quit |
 
 ## Limits
 

@@ -33,7 +33,7 @@ import -window root "$shots/bwm-tile.png"
 before=$(geo "$c"); key super+l
 ok "ratio changes" "$([ "$before" != "$(geo "$c")" ] && echo yes)" yes
 key super+j; ok "focus moves" "$([ "$(active)" != "$c" ] && echo yes)" yes
-f=$(active); key super+shift+Return; ok "zoom makes it master" "$(geo "$f" | cut -d, -f1)" 6
+f=$(active); key super+shift+Return; ok "zoom makes it master" "$(geo "$f" | cut -d, -f1)" 0
 key super+2; ok "empty tag hides windows" "$(onscreen "$a")$(onscreen "$b")$(onscreen "$c")" nonono
 ok "nothing focused" "$(active)" 0x0
 key super+Tab; ok "last view brings them back" "$(onscreen "$a")$(onscreen "$b")$(onscreen "$c")" yesyesyes
@@ -50,8 +50,23 @@ ok "send to right monitor" "$([ "$(geo "$f" | cut -d, -f1)" -ge 960 ] && echo ye
 key super+period; ok "focus follows monitor" "$(active)" "$f"
 xdotool mousemove 1300 300; sleep 0.2
 xdotool keydown super mousedown 1; sleep 0.2; xdotool mousemove 1350 340; sleep 0.2; xdotool mouseup 1 keyup super; sleep 0.3
-ok "drag floats and moves it" "$(geo "$f" | cut -d, -f1)" 1016
+ok "drag floats and moves it" "$(geo "$f" | cut -d, -f1)" 1010
 import -window root "$shots/bwm-two.png"
+xdotool mousemove $((960 + 18 + 5)) 8 click 1; sleep 0.4; ok "click on tag 2" "$(onscreen "$f")" no
+xdotool mousemove $((960 + 5)) 8 click 1; sleep 0.4; ok "click on tag 1" "$(onscreen "$f")" yes
+key super+comma; h=$(active); key super+shift+4
+g1=$(geo "$f"); key super+2; xdotool mousemove 1300 590; sleep 0.2; xdotool mousemove 300 300; sleep 0.3; key super+Return; sleep 0.8; e=$(active)
+ok "empty monitor is picked by the mouse" "$(geo "$e" | cut -d, -f1)" 0
+key super+q; sleep 0.4; key super+1
+n=$(count); list=$(xprop -root _NET_CLIENT_LIST)
+key super+shift+r; sleep 1.2
+ok "restart keeps the process" "$(kill -0 $wm && echo yes)" yes
+ok "restart keeps every window" "$(count)" "$n"
+ok "restart keeps the order" "$(xprop -root _NET_CLIENT_LIST)" "$list"
+ok "restart keeps the floating place" "$(geo "$f")" "$g1"
+ok "restart keeps hidden tags hidden" "$(onscreen "$h")" no
+xdotool mousemove 300 300; sleep 0.2; key super+4; ok "and shows them on their tag" "$(onscreen "$h")" yes; key super+1
+xdotool mousemove 1350 340; sleep 0.3; xdotool mousemove 1360 350; sleep 0.3
 n=$(count); key super+q; sleep 0.5; ok "close" "$(count)" $((n - 1))
 xdotool mousemove 300 300
 xterm -fa monospace -geometry 40x10 -class Pavucontrol & sleep 1; ok "rule floats" "$(geo "$(active)" | cut -d, -f3 | cut -dx -f1 | awk '{print ($1<400)?"yes":"no"}')" yes

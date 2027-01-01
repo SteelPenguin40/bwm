@@ -1,3 +1,9 @@
+//
+//      bwm  ●━━━━━━━━━ requests ━━━━━━━━▶  X server
+//           ◀━━━ replies, events, errors ━━●
+//
+//      every drop is 32 bytes, or a little more
+//
 /// A small X11 client that speaks the wire protocol directly, without Xlib or XCB.
 /// Requests are queued in `out` and sent before every blocking read.
 namespace bwm.x11
@@ -14,6 +20,10 @@ pub extern service Sock {
 @derive(Show)
 pub struct Broken { pub why: str }
 
+// ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+// ░▒▓                                        THE VEIN                                       ▓▒░
+//                            one socket and everything waiting in it
+// ▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱
 pub struct Conn {
     pub fd: i32
     pub out: Vec<u8>
@@ -32,6 +42,9 @@ pub struct Conn {
     pub max_key: u8
 }
 
+// ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+// ░▒▓                                     READING BYTES                                     ▓▒░
+// ▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱
 pub fn u16_at(b: [u8], at: u64) -> u32 { std.bytes.load_u16_le(b, at).to_u32() }
 pub fn i16_at(b: [u8], at: u64) -> i32 { std.bytes.load_i16_le(b, at).to_i32() }
 pub fn u32_at(b: [u8], at: u64) -> u32 { std.bytes.load_u32_le(b, at) }
@@ -104,6 +117,10 @@ fn write_all(fd: i32, data: [u8]) needs { Sock } fails { Broken } {
     }
 }
 
+// ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+// ░▒▓                                    OPENING THE VEIN                                   ▓▒░
+//                                  shake hands, show the cookie
+// ▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱
 /// Connects to display `number` with an optional cookie.
 pub fn open(number: u64, auth: Option<Vec<u8>>) -> Conn needs { Sock } fails { Broken } {
     // AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC
@@ -150,6 +167,10 @@ pub fn open(number: u64, auth: Option<Vec<u8>>) -> Conn needs { Sock } fails { B
     }
 }
 
+// ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+// ░▒▓                                        REQUESTS                                       ▓▒░
+//                                        begin, fill, end
+// ▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱
 /// A fresh resource id.
 pub fn Conn.id(mut c: Conn) -> u32 {
     c.next_id = c.next_id + c.id_step
@@ -179,6 +200,9 @@ pub fn Conn.end(mut c: Conn) -> u32 {
     c.seq
 }
 
+// ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+// ░▒▓                                   REPLIES AND EVENTS                                  ▓▒░
+// ▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱
 pub fn Conn.flush(mut c: Conn) needs { Sock } fails { Broken } {
     if c.out.is_empty() { return }
     write_all(c.fd, c.out)?
@@ -260,6 +284,9 @@ pub fn Conn.property(mut c: Conn, win: u32, prop: u32) -> Vec<u8> needs { Sock }
     []
 }
 
+// ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+// ░▒▓                                   EVERYDAY REQUESTS                                   ▓▒░
+// ▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱
 pub fn Conn.set_property(mut c: Conn, win: u32, prop: u32, kind: u32, format: u8, data: [u8]) {
     c.begin(18, 0)
     c.u32(win)
@@ -336,6 +363,9 @@ pub fn Conn.protocol(mut c: Conn, win: u32, protocols: u32, which: u32, time: u3
     let _ = c.end()
 }
 
+// ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+// ░▒▓                                      BLOOD TESTS                                      ▓▒░
+// ▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱▔▔▔╲╱
 test "display names" {
     assert display_number(":0") == .Some(0)
     assert display_number("unix/:0.0") == .Some(0)

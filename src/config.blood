@@ -1,101 +1,142 @@
-/// Settings. Edit this file and rebuild, as with dwm's config.h.
+// ╔══════════════════════════════════════════════════════════════════════════════╗
+// ║                                                                              ║
+// ║   bwm settings                                                               ║
+// ║                                                                              ║
+// ║   This is the only file you need to edit.                                    ║
+// ║                                                                              ║
+// ║     1. Change something below and save.                                      ║
+// ║     2. Run ./apply in a terminal. It checks the file and rebuilds bwm.       ║
+// ║     3. Press Super+Shift+R. Your windows stay open.                          ║
+// ║                                                                              ║
+// ║   A mistake can't break your session: ./apply names the line that is wrong   ║
+// ║   and keeps the old bwm.                                                     ║
+// ║                                                                              ║
+// ╚══════════════════════════════════════════════════════════════════════════════╝
 namespace bwm.config
 
-/// What a key does.
-@derive(Copy, Eq, Show)
-pub enum Action {
-    Run { command: u64 }
-    Focus { step: i64 }
-    Masters { step: i64 }
-    Ratio { step: i32 }
-    SetLayout { layout: bwm.layout.Layout }
-    View { tag: u32 }
-    ToggleView { tag: u32 }
-    Send { tag: u32 }
-    ToggleTag { tag: u32 }
-    Monitor { step: i64 }
-    SendMonitor { step: i64 }
-    LastView
-    LastLayout
-    Zoom
-    Float
-    Fullscreen
-    Bar
-    Close
-    Quit
+
+// ▓▒░  COLOURS  ░▒▓ ─────────────────────────────────────────────────────────────
+//
+//   Written 0xRRGGBB, like web colours with 0x instead of #.
+
+pub const SELECTED_BACK: u32 = 0xD8121B // red: current tag and window title
+pub const SELECTED_TEXT: u32 = 0xFFFFFF // white: text on red
+pub const BAR_BACK:      u32 = 0x222222 // dark grey: the rest of the bar
+pub const BAR_TEXT:      u32 = 0xFFFFFF // white: text on dark grey
+pub const BORDER_ACTIVE: u32 = 0xD8121B // red: the window you are using
+pub const BORDER_OTHER:  u32 = 0x444444 // grey: every other window
+
+
+// ▓▒░  LOOK  ░▒▓ ────────────────────────────────────────────────────────────────
+//
+//   Sizes are in pixels.
+
+pub const BORDER: i32 = 1       // thickness of window borders
+pub const GAP: i32 = 0          // space around windows; try 8
+pub const SHOW_BAR: bool = true // false starts with the bar hidden
+pub const TOP_BAR: bool = true  // false puts the bar at the bottom
+pub const FONT: str = "fixed"   // a core X font; the command xlsfonts lists them
+
+
+// ▓▒░  BEHAVIOUR  ░▒▓ ───────────────────────────────────────────────────────────
+
+pub const FOCUS_FOLLOWS_MOUSE: bool = true // false: use the keyboard, or Super+click
+pub const MASTER_WIDTH: i32 = 55           // width of the main column, in percent
+pub const MASTER_COUNT: u64 = 1            // windows in the main column
+
+/// The layout you start with:
+///   .Tile      one main window, the others stacked beside it
+///   .Monocle   one window at a time, filling the screen
+///   .Float     windows stay where you drag them
+pub const LAYOUT: bwm.layout.Layout = .Tile
+
+
+// ▓▒░  TAGS  ░▒▓ ────────────────────────────────────────────────────────────────
+
+/// Names on the bar, like workspaces. Use 1 to 9 of them, in plain English characters.
+pub fn tags() -> Vec<str> {
+    ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
 }
 
-@derive(Copy)
-pub struct Key { pub mods: u32, pub sym: u32, pub action: Action }
 
-/// Windows whose class is `class` open on `tags` (0: the current ones), floating or not.
-pub struct Rule { pub class: str, pub tags: u32, pub floating: bool }
+// ▓▒░  START WITH BWM  ░▒▓ ──────────────────────────────────────────────────────
 
-pub const BORDER: i32 = 2
-pub const GAP: i32 = 6
-pub const RATIO: i32 = 55
-pub const FONT: str = "fixed"
-
-pub const FOREGROUND: u32 = 0xEBDBB2
-pub const BACKGROUND: u32 = 0x242026
-pub const ACCENT: u32 = 0xC92535
-pub const QUIET: u32 = 0x514B55
-
-pub const SHIFT: u32 = 1
-pub const CONTROL: u32 = 4
-pub const ALT: u32 = 8
-pub const SUPER: u32 = 64
-/// The key held for every shortcut and for dragging windows.
-pub const MOD: u32 = 64
-
-pub const TAGS: u32 = 9
-
-/// Shell commands, numbered from 0 for `Run`.
-pub fn commands() -> Vec<str> {
-    ["exec $${TERMINAL:-xterm}", "exec rofi -show drun"]
+/// Commands to run once at login, for example "picom" or "dunst".
+pub fn autostart() -> Vec<str> {
+    []
 }
 
+
+// ▓▒░  WINDOW RULES  ░▒▓ ────────────────────────────────────────────────────────
+
+/// Special treatment for some programs.
+///   class      run xprop, click the window, and use the SECOND name after WM_CLASS
+///   tag        open on this tag: 1 to 9, or 0 for the one you are on
+///   floating   true keeps it out of the tiling
 pub fn rules() -> Vec<Rule> {
     [
-        Rule { class: "Pavucontrol", tags: 0, floating: true },
-        Rule { class: "Arandr", tags: 0, floating: true },
+        Rule { class: "Pavucontrol", tag: 0, floating: true },
+        Rule { class: "Arandr",      tag: 0, floating: true },
+        // Rule { class: "firefox",  tag: 2, floating: false },
     ]
 }
 
+
+// ▓▒░  KEYS  ░▒▓ ────────────────────────────────────────────────────────────────
+//
+//   on(  keys held down ,  key ,  what it does  )
+//
+//   Keys held down:  MOD   SHIFT   CONTROL   ALT      join them with |
+//   Key names:       a letter, digit or symbol such as "j" or ","
+//                    Return  space  Tab  Escape  BackSpace  Delete  Print
+//                    Left  Right  Up  Down  Home  End  Page_Up  Page_Down  F1 to F12
+//
+//   To run a program:  on(MOD, "w", .Run { command: "firefox" }),
+
+pub const MOD: u32 = SUPER // the main key; ALT is the classic dwm choice
+
 pub fn keys() -> Vec<Key> {
-    let k: Vec<Key> = [
-        Key { mods: MOD, sym: 0xff0d, action: .Run { command: 0 } }, // Return
-        Key { mods: MOD, sym: 0x64, action: .Run { command: 1 } }, // d
-        Key { mods: MOD, sym: 0x6a, action: .Focus { step: 1 } }, // j
-        Key { mods: MOD, sym: 0x6b, action: .Focus { step: -1 } }, // k
-        Key { mods: MOD, sym: 0x68, action: .Ratio { step: -5 } }, // h
-        Key { mods: MOD, sym: 0x6c, action: .Ratio { step: 5 } }, // l
-        Key { mods: MOD, sym: 0x69, action: .Masters { step: 1 } }, // i
-        Key { mods: MOD, sym: 0x6f, action: .Masters { step: -1 } }, // o
-        Key { mods: MOD | SHIFT, sym: 0xff0d, action: .Zoom },
-        Key { mods: MOD, sym: 0x71, action: .Close }, // q
-        Key { mods: MOD | SHIFT, sym: 0x65, action: .Quit }, // e
-        Key { mods: MOD, sym: 0x74, action: .SetLayout { layout: .Tile } }, // t
-        Key { mods: MOD, sym: 0x6d, action: .SetLayout { layout: .Monocle } }, // m
-        Key { mods: MOD | SHIFT, sym: 0x66, action: .SetLayout { layout: .Float } },
-        Key { mods: MOD, sym: 0x20, action: .LastLayout }, // space
-        Key { mods: MOD | SHIFT, sym: 0x20, action: .Float },
-        Key { mods: MOD, sym: 0x66, action: .Fullscreen }, // f
-        Key { mods: MOD, sym: 0x62, action: .Bar }, // b
-        Key { mods: MOD, sym: 0xff09, action: .LastView }, // Tab
-        Key { mods: MOD, sym: 0x30, action: .View { tag: 511 } }, // 0: every tag
-        Key { mods: MOD, sym: 0x2c, action: .Monitor { step: -1 } }, // comma
-        Key { mods: MOD, sym: 0x2e, action: .Monitor { step: 1 } }, // period
-        Key { mods: MOD | SHIFT, sym: 0x2c, action: .SendMonitor { step: -1 } },
-        Key { mods: MOD | SHIFT, sym: 0x2e, action: .SendMonitor { step: 1 } },
+    [
+        // ── programs ──
+        on(MOD,         "Return", .Run { command: "$${TERMINAL:-xterm}" }),
+        on(MOD,         "d",      .Run { command: "rofi -show drun" }),
+
+        // ── windows ──
+        on(MOD,         "j",      .Focus { step: 1 }),          // next window
+        on(MOD,         "k",      .Focus { step: -1 }),         // previous window
+        on(MOD | SHIFT, "Return", .Zoom),                       // make it the main window
+        on(MOD | SHIFT, "space",  .Float),                      // float it, or tile it again
+        on(MOD,         "f",      .Fullscreen),
+        on(MOD,         "q",      .Close),
+
+        // ── layout ──
+        on(MOD,         "h",      .Width { percent: -5 }),      // narrower main column
+        on(MOD,         "l",      .Width { percent: 5 }),       // wider main column
+        on(MOD,         "i",      .Masters { step: 1 }),        // more main windows
+        on(MOD,         "o",      .Masters { step: -1 }),       // fewer main windows
+        on(MOD,         "t",      .SetLayout { layout: .Tile }),
+        on(MOD,         "m",      .SetLayout { layout: .Monocle }),
+        on(MOD | SHIFT, "f",      .SetLayout { layout: .Float }),
+        on(MOD,         "space",  .LastLayout),                 // back to the previous layout
+        on(MOD,         "b",      .Bar),                        // show or hide the bar
+
+        // ── tags ──
+        //   Digits are added for you, one for each tag:
+        //     Super+1             go to tag 1
+        //     Super+Shift+1       send the window to tag 1
+        //     Super+Ctrl+1        show tag 1 as well
+        //     Super+Ctrl+Shift+1  keep the window on tag 1 as well
+        on(MOD,         "Tab",    .LastView),                   // back to the previous tag
+        on(MOD,         "0",      .ViewAll),                    // show every tag
+
+        // ── monitors ──
+        on(MOD,         ",",      .Monitor { step: -1 }),
+        on(MOD,         ".",      .Monitor { step: 1 }),
+        on(MOD | SHIFT, ",",      .SendMonitor { step: -1 }),
+        on(MOD | SHIFT, ".",      .SendMonitor { step: 1 }),
+
+        // ── bwm itself ──
+        on(MOD | SHIFT, "r",      .Restart),                    // load a rebuilt bwm
+        on(MOD | SHIFT, "e",      .Quit),                       // log out
     ]
-    for i in 0u32..TAGS {
-        let tag = 1u32 << i
-        let sym = 0x31 + i
-        k.push(Key { mods: MOD, sym, action: .View { tag } })
-        k.push(Key { mods: MOD | SHIFT, sym, action: .Send { tag } })
-        k.push(Key { mods: MOD | CONTROL, sym, action: .ToggleView { tag } })
-        k.push(Key { mods: MOD | CONTROL | SHIFT, sym, action: .ToggleTag { tag } })
-    }
-    k
 }
